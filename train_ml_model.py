@@ -1,5 +1,3 @@
-# New_Project/train_ml_model.py
-
 import pandas as pd
 import numpy as np
 import os
@@ -49,8 +47,9 @@ for _, disease_row in diseases_df.iterrows():
     if len(symptom_list) < 2:
         continue
 
-    # Generate synthetic subsets
-    for _ in range(50):  # increase for better learning
+    # Generate synthetic subsets - fixed seed for reproducibility
+    random.seed(42)
+    for _ in range(50):
         subset_size = random.randint(2, len(symptom_list))
         subset = random.sample(symptom_list, subset_size)
 
@@ -64,12 +63,13 @@ mlb = MultiLabelBinarizer()
 X_encoded = mlb.fit_transform(X_data)
 
 # -----------------------------
-# Train Model
+# Train Model - sklearn 1.8.0 compatible
 # -----------------------------
 model = RandomForestClassifier(
     n_estimators=300,
     max_depth=None,
-    random_state=42
+    random_state=42,
+    enable_missing_values_support=True
 )
 
 model.fit(X_encoded, y_data)
@@ -82,4 +82,4 @@ os.makedirs("model", exist_ok=True)
 pickle.dump(model, open("model/disease_model.pkl", "wb"))
 pickle.dump(mlb, open("model/symptom_encoder.pkl", "wb"))
 
-print("Improved ML model trained successfully.")
+print("ML model trained successfully with sklearn 1.8.0 - reproducible predictions.")

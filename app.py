@@ -1,19 +1,12 @@
-# New_Project/app.py
-
 from flask import Flask, render_template, request
-from engine.reasoning import (
-    score_diseases,
-    normalize_scores,
-    generate_explanations,
-    check_emergency
-)
 from engine.ml_engine import predict_disease
+from engine.reasoning import check_emergency
 from data.loader import load_knowledge_base
 
 app = Flask(__name__)
 
 # Load knowledge base once
-diseases, emergency_symptoms = load_knowledge_base()
+diseases, emergency_symptoms, disease_details = load_knowledge_base()
 
 # Extract all unique symptoms for dropdown
 all_symptoms = sorted({
@@ -30,7 +23,7 @@ def home():
 
 
 # -------------------------------------------------
-# Prediction Route
+# Prediction Route - ML ONLY
 # -------------------------------------------------
 @app.route("/predict", methods=["POST"])
 def predict():
@@ -38,7 +31,6 @@ def predict():
     age = request.form.get("age")
     gender = request.form.get("gender")
     symptoms_input = request.form.get("symptoms", "")
-    mode = request.form.get("mode", "rule")
 
     symptom_lines = symptoms_input.strip().split("\n")
     parsed_symptoms = []
@@ -82,51 +74,41 @@ def predict():
         "symptoms": parsed_symptoms
     }
 
-    # =================================================
-    # MACHINE LEARNING MODE
-    # =================================================
-    if mode == "ml":
+    # ML Prediction
+    results = predict_disease(profile)
 
-        results = predict_disease(profile)
+# Remove 0% diseases and limit to top 3
+    results = sorted([(d, s) for d, s in results if s > 0], key=lambda x: x[1], reverse=True)[:3]
 
-        # Remove 0% diseases
-        results = [(d, s) for d, s in results if s > 0]
+    # Emergency detection
+    emergency_flag = check_emergency(profile, results, emergency_symptoms)
 
-        # Emergency detection (symptoms + predicted diseases)
-        emergency_flag = check_emergency(profile, results)
+    return render_template(
+        "result.html",
+        results=results,
+        disease_details=disease_details,
+        emergency=emergency_flag,
+        mode="Machine Learning"
+    )
 
-        return render_template(
-            "result.html",
-            results=results,
-            explanations={},   # ML has no explanation module yet
-            emergency=emergency_flag,
-            mode="Machine Learning"
-        )
+# -------------------------------------------------
+# Additional Pages
+# -------------------------------------------------
+@app.route("/about")
+def about():
+    return render_template("about.html")
 
-    # =================================================
-    # RULE-BASED MODE
-    # =================================================
-    else:
+@app.route("/blog")
+def blog():
+    return render_template("blog.html")
 
-        ranked = score_diseases(profile)
+@app.route("/contact")
+def contact():
+    return render_template("contact.html")
 
-        normalized = normalize_scores(ranked)
-
-        explanations = generate_explanations(profile)
-
-        # Remove 0% diseases and limit to top 10
-        top_results = [(d, s) for d, s in normalized if s > 0][:10]
-
-        # Emergency detection
-        emergency_flag = check_emergency(profile, top_results)
-
-        return render_template(
-            "result.html",
-            results=top_results,
-            explanations=explanations,
-            emergency=emergency_flag,
-            mode="Rule-Based"
-        )
+@app.route("/developer")
+def developer():
+    return render_template("developer.html")
 
 
 # -------------------------------------------------
@@ -134,3 +116,4 @@ def predict():
 # -------------------------------------------------
 if __name__ == "__main__":
     app.run(debug=True)
+
